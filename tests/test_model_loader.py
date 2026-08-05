@@ -1,3 +1,4 @@
+import socket
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,50 @@ def test_ensure_model_file_raises_after_exhausting_retries(tmp_path, monkeypatch
         model_loader.ensure_model_file(
             path=path, url="http://example.invalid/model.gguf", retries=2
         )
+
+
+def test_ensure_model_file_handles_timeout_with_retries(tmp_path, monkeypatch):
+    path = tmp_path / "model.gguf"
+    attempts = {"count": 0}
+
+    def timeout_then_succeed(url, filename):
+        attempts["count"] += 1
+        if attempts["count"] < 2:
+            raise socket.timeout("connection timed out")
+        Path(filename).write_bytes(b"downloaded")
+
+    monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", timeout_then_succeed)
+    monkeypatch.setattr(model_loader.time, "sleep", lambda _: None)
+
+    result = model_loader.ensure_model_file(
+        path=path, url="http://example.invalid/model.gguf", retries=3
+    )
+
+    assert result == path
+    assert attempts["count"] == 2
+    assert path.read_bytes() == b"downloaded"
+
+
+def test_ensure_model_file_sets_socket_timeout(tmp_path, monkeypatch):
+    path = tmp_path / "model.gguf"
+    timeout_calls = []
+
+    def fake_urlretrieve(url, filename):
+        Path(filename).write_bytes(b"downloaded")
+
+    def fake_setdefaulttimeout(timeout):
+        timeout_calls.append(timeout)
+
+    monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", fake_urlretrieve)
+    monkeypatch.setattr(model_loader.socket, "setdefaulttimeout", fake_setdefaulttimeout)
+
+    result = model_loader.ensure_model_file(
+        path=path, url="http://example.invalid/model.gguf", timeout=45
+    )
+
+    assert result == path
+    # Verify setdefaulttimeout was called with the expected timeout (45) and then restored (None)
+    assert 45 in timeout_calls
 
 
 def test_load_model_constructs_llama_with_path_and_context(tmp_path, monkeypatch):

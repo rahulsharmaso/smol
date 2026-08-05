@@ -1,3 +1,4 @@
+import socket
 import time
 import urllib.request
 from pathlib import Path
@@ -13,6 +14,7 @@ def ensure_model_file(
     url: str = MODEL_URL,
     retries: int = 3,
     retry_delay: float = 2.0,
+    timeout: int = 60,
 ) -> Path:
     if path.exists() and path.stat().st_size > 0:
         return path
@@ -23,7 +25,12 @@ def ensure_model_file(
     last_error = None
     for attempt in range(1, retries + 1):
         try:
-            urllib.request.urlretrieve(url, tmp_path)
+            old_timeout = socket.getdefaulttimeout()
+            try:
+                socket.setdefaulttimeout(timeout)
+                urllib.request.urlretrieve(url, tmp_path)
+            finally:
+                socket.setdefaulttimeout(old_timeout)
             tmp_path.rename(path)
             return path
         except Exception as exc:
