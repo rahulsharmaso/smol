@@ -1,3 +1,4 @@
+import os
 import socket
 import time
 import urllib.request
@@ -5,8 +6,14 @@ from pathlib import Path
 
 from llama_cpp import Llama
 
-MODEL_URL = "https://huggingface.co/TheBloke/phi-2-GGUF/resolve/main/phi-2.Q4_K_M.gguf"
-MODEL_PATH = Path("/tmp/phi-2.Q4_K_M.gguf")
+MODEL_URL = (
+    "https://huggingface.co/mradermacher/SmolLM2-135M-Instruct-GGUF/resolve/main/"
+    "SmolLM2-135M-Instruct.Q4_K_M.gguf"
+)
+MODEL_PATH = Path("/tmp/SmolLM2-135M-Instruct.Q4_K_M.gguf")
+MODEL_CONTEXT_SIZE = int(os.getenv("MODEL_CONTEXT_SIZE", "512"))
+MODEL_BATCH_SIZE = int(os.getenv("MODEL_BATCH_SIZE", "64"))
+MODEL_THREADS = int(os.getenv("MODEL_THREADS", "2"))
 
 
 def ensure_model_file(
@@ -41,5 +48,17 @@ def ensure_model_file(
     raise RuntimeError(f"Failed to download model after {retries} attempts") from last_error
 
 
-def load_model(path: Path, n_ctx: int = 1024) -> Llama:
-    return Llama(model_path=str(path), n_ctx=n_ctx)
+def load_model(
+    path: Path,
+    n_ctx: int = MODEL_CONTEXT_SIZE,
+    n_batch: int = MODEL_BATCH_SIZE,
+    n_threads: int = MODEL_THREADS,
+) -> Llama:
+    """Load a conservative CPU configuration for the Cloud Foundry trial plan."""
+    return Llama(
+        model_path=str(path),
+        n_ctx=n_ctx,
+        n_batch=n_batch,
+        n_threads=n_threads,
+        verbose=False,
+    )

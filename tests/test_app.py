@@ -46,7 +46,7 @@ def test_generate_caps_max_tokens(monkeypatch):
     with client:
         response = client.post("/generate", json={"prompt": "hello", "max_tokens": 10000})
     assert response.status_code == 200
-    assert model.last_call["max_tokens"] == 256
+    assert model.last_call["max_tokens"] == 64
 
 
 def test_generate_returns_completion(monkeypatch):
@@ -54,7 +54,20 @@ def test_generate_returns_completion(monkeypatch):
     with client:
         response = client.post("/generate", json={"prompt": "hello"})
     assert response.status_code == 200
-    assert response.json() == {"completion": "echo:hello"}
+    assert response.json() == {
+        "completion": "echo:<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n"
+    }
+
+
+def test_generate_formats_instruction_prompt(monkeypatch):
+    model = FakeModel()
+    client = make_client(monkeypatch, model)
+    with client:
+        response = client.post("/generate", json={"prompt": "hello"})
+    assert response.status_code == 200
+    assert model.last_call["prompt"] == (
+        "<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n"
+    )
 
 
 def test_generate_returns_500_on_inference_error(monkeypatch):

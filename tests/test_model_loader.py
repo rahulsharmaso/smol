@@ -119,14 +119,16 @@ def test_load_model_constructs_llama_with_path_and_context(tmp_path, monkeypatch
     captured = {}
 
     class FakeLlama:
-        def __init__(self, model_path, n_ctx):
-            captured["model_path"] = model_path
-            captured["n_ctx"] = n_ctx
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
 
     monkeypatch.setattr(model_loader, "Llama", FakeLlama)
 
-    result = model_loader.load_model(path, n_ctx=1024)
+    result = model_loader.load_model(path, n_ctx=512, n_batch=64, n_threads=2)
 
     assert isinstance(result, FakeLlama)
     assert captured["model_path"] == str(path)
-    assert captured["n_ctx"] == 1024
+    assert captured["n_ctx"] == 512
+    assert captured["n_batch"] == 64
+    assert captured["n_threads"] == 2
+    assert captured["verbose"] is False

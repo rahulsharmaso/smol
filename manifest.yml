@@ -1,7 +1,7 @@
 applications:
-  - name: phi2-api
-    memory: 3072M
-    disk_quota: 2048M
+  - name: smollm-api
+    memory: 1024M
+    disk_quota: 1536M
     instances: 1
     buildpacks:
       - python_buildpack
