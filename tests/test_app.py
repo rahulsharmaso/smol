@@ -62,3 +62,15 @@ def test_generate_returns_500_on_inference_error(monkeypatch):
     with client:
         response = client.post("/generate", json={"prompt": "hello"})
     assert response.status_code == 500
+
+
+def test_health_returns_503_before_model_loaded(monkeypatch):
+    monkeypatch.setattr(app_module, "ensure_model_file", lambda: Path("/fake/model.gguf"))
+    monkeypatch.setattr(app_module, "load_model", lambda path: FakeModel())
+    # Reset model state to None to simulate pre-loaded state (no lifespan run)
+    app_module.app.state.model = None
+    client = TestClient(app_module.app)
+    # Do NOT use context manager to skip lifespan startup
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "model not ready"}
