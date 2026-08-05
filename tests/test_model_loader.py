@@ -1,0 +1,87 @@
+from pathlib import Path
+
+import pytest
+
+import model_loader
+
+
+def test_ensure_model_file_skips_download_if_exists(tmp_path):
+    path = tmp_path / "model.gguf"
+    path.write_bytes(b"already-here")
+
+    result = model_loader.ensure_model_file(path=path, url="http://example.invalid/model.gguf")
+
+    assert result == path
+    assert path.read_bytes() == b"already-here"
+
+
+def test_ensure_model_file_downloads_when_missing(tmp_path, monkeypatch):
+    path = tmp_path / "model.gguf"
+    calls = []
+
+    def fake_urlretrieve(url, filename):
+        calls.append((url, filename))
+        Path(filename).write_bytes(b"downloaded")
+
+    monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", fake_urlretrieve)
+
+    result = model_loader.ensure_model_file(path=path, url="http://example.invalid/model.gguf")
+
+    assert result == path
+    assert path.read_bytes() == b"downloaded"
+    assert len(calls) == 1
+
+
+def test_ensure_model_file_retries_then_succeeds(tmp_path, monkeypatch):
+    path = tmp_path / "model.gguf"
+    attempts = {"count": 0}
+
+    def flaky_urlretrieve(url, filename):
+        attempts["count"] += 1
+        if attempts["count"] < 2:
+            raise ConnectionError("network blip")
+        Path(filename).write_bytes(b"downloaded")
+
+    monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", flaky_urlretrieve)
+    monkeypatch.setattr(model_loader.time, "sleep", lambda _: None)
+
+    result = model_loader.ensure_model_file(
+        path=path, url="http://example.invalid/model.gguf", retries=3
+    )
+
+    assert result == path
+    assert attempts["count"] == 2
+
+
+def test_ensure_model_file_raises_after_exhausting_retries(tmp_path, monkeypatch):
+    path = tmp_path / "model.gguf"
+
+    def always_fails(url, filename):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(model_loader.urllib.request, "urlretrieve", always_fails)
+    monkeypatch.setattr(model_loader.time, "sleep", lambda _: None)
+
+    with pytest.raises(RuntimeError):
+        model_loader.ensure_model_file(
+            path=path, url="http://example.invalid/model.gguf", retries=2
+        )
+
+
+def test_load_model_constructs_llama_with_path_and_context(tmp_path, monkeypatch):
+    path = tmp_path / "model.gguf"
+    path.write_bytes(b"fake")
+    captured = {}
+
+    class FakeLlama:
+        def __init__(self, model_path, n_ctx):
+            captured["model_path"] = model_path
+            captured["n_ctx"] = n_ctx
+
+    monkeypatch.setattr(model_loader, "Llama", FakeLlama)
+
+    result = model_loader.load_model(path, n_ctx=1024)
+
+    assert isinstance(result, FakeLlama)
+    assert captured["model_path"] == str(path)
+    assert captured["n_ctx"] == 1024
