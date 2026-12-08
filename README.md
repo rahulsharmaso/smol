@@ -1,4 +1,4 @@
-# SmolLM API
+# SmolLM API Demo
 
 A lightweight FastAPI service for text generation with **SmolLM2-135M-Instruct** and `llama.cpp`, designed to run on SAP BTP Cloud Foundry.
 
